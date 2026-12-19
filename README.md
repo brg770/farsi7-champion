@@ -1,0 +1,1 @@
+# farsi7-champion
