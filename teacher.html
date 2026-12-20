@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#552fc3">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LfsSAGpFbdSRGpZbKRvtefMOEt9EWR68Iy3EFOFxuPs='; style-src 'unsafe-inline'; font-src data:; connect-src https://pbrfreqblxwpzwihsasy.supabase.co; img-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-44LUAuajhKVExYFmvopsjj2/tkv4zYmW+sPDvoI1Dc4='; style-src 'unsafe-inline'; font-src data:; connect-src https://pbrfreqblxwpzwihsasy.supabase.co; img-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>پنل معلم | قهرمان فارسی هفتم</title>
 <style>
 /* Copyright 2015 The Vazirmatn Project Authors (https://github.com/rastikerdar/vazirmatn)
@@ -302,7 +302,7 @@ const day=fmt({day:'numeric',month:'long',year:'numeric',weekday:'long'}),when=f
 const stamp=v=>v?when.format(new Date(v)):'—';
 const find=(list,id)=>list.find(x=>x.id===id);
 const tabs={home:'نمای کلی',class:'کلاس‌ها',people:'دانش‌آموزان',grade:'تصحیح',chart:'گزارش‌ها'};
-let entryClass=null,session=null,classes=[],people=[],records=[],scope='',tab='home',lastSync='',busy=false,submitTask,toastTimer;
+let session=null,classes=[],people=[],records=[],scope='',tab='home',lastSync='',busy=false,submitTask,toastTimer;
 let filter;
 function reset(){filter={text:'',status:'all',page:0,order:'new',student:''}}
 reset();
@@ -373,8 +373,7 @@ async function all(path){
  return items
 }
 async function sync(){
- entryClass=await api('rpc/entry_class','POST',{p_action:'read',p_class:null});
- const c=await all('classes?select=id,title,teacher_id&teacher_id=eq.'+encodeURIComponent(session.user.id)+'&order=created_at.desc,id');
+ const c=await all('classes?select=id,title,teacher_id,enrollment_open&teacher_id=eq.'+encodeURIComponent(session.user.id)+'&order=created_at.desc,id');
  const s=c.length?await all('students?select=id,class_id,full_name,father_name,active&order=created_at.desc,id'):[];
  const a=s.length?await all('attempts?select=id,student_id,started_at,completed_at,objective_score,teacher_score&order=started_at.desc,id'):[];
  const byClass=new Map(c.filter(x=>x.teacher_id===session.user.id).map(x=>[x.id,x]));
@@ -425,7 +424,7 @@ function render(){
  const main=$('content');
  if(!lastSync){main.innerHTML=`<div class="surface">${empty('دریافت اطلاعات کلاس‌ها','اگر فهرست بارگذاری نشد، دوباره تلاش کنید.',btn('refresh','به‌روزرسانی','refresh','soft'))}</div>`;return}
  if(!classes.length){
- main.innerHTML=`<section class="hero violet">${art}<div class="copy"><h2>به دفتر کلاس خوش آمدید</h2><p>کلاس را بسازید و از بخش کلاس‌ها ثبت‌نام بدون کد را فعال کنید.</p>${btn('newClass','ایجاد کلاس','plus')}</div></section>`;return
+ main.innerHTML=`<section class="hero violet">${art}<div class="copy"><h2>به دفتر کلاس خوش آمدید</h2><p>نام کلاس را ثبت کنید تا دانش‌آموزان آن را در بازی انتخاب کنند.</p>${btn('newClass','ایجاد کلاس','plus')}</div></section>`;return
  }
  main.innerHTML=tab==='home'?overview(list,tries,pending):tab==='class'?classView():listView();
  if(['people','grade','chart'].includes(tab))drawRows();
@@ -469,11 +468,11 @@ function overview(list,tries,pending){
 }
 function classView(){
  return `<div class="between"><h2>مدیریت کلاس‌ها</h2>${btn('newClass','ایجاد کلاس','plus','primary')}</div>
- <div class="note">ثبت‌نام بدون کد ${entryClass?'در کلاس «'+esc(find(classes,entryClass)?.title)+'» فعال است.':'بسته است.'} دانش‌آموزان با همان لینک بازی وارد می‌شوند. مشخصات را خودشان وارد می‌کنند و هویتشان تأیید نشده است. در دستگاه جدید ممکن است ردیف جداگانه‌ای ایجاد شود.</div>
+ <div class="note">برای همهٔ کلاس‌ها یک لینک بازی بفرستید. دانش‌آموزان از میان کلاس‌های باز، کلاس خود را انتخاب می‌کنند. فقط نام کلاس را وارد کنید و از نوشتن مشخصات شخصی در عنوان آن بپرهیزید.</div>
  <div class="tiles">${classes.filter(c=>!scope||c.id===scope).map(c=>{
  const list=people.filter(p=>p.class_id===c.id),{end,pct}=stats(list);
- return `<section class="surface stack pad tile"><header class="flex"><div class="mark">${icon('class')}</div><div class="fill"><h3>${esc(c.title)}</h3><small>${fa(list.length)} دانش‌آموز</small></div>${more('classMenu',c.id,c.title)}</header>
- ${btn('entry',entryClass===c.id?'بستن ثبت‌نام بدون کد':'فعال کردن ثبت‌نام بدون کد',entryClass===c.id?'lock':'person',entryClass===c.id?'teal':'soft',c.id)}
+ return `<section class="surface stack pad tile"><header class="flex"><div class="mark">${icon('class')}</div><div class="fill"><h3>${esc(c.title)}</h3><small>${fa(list.length)} دانش‌آموز · ${c.enrollment_open?'ثبت‌نام باز':'ثبت‌نام بسته'}</small></div>${more('classMenu',c.id,c.title)}</header>
+ ${btn('entry',c.enrollment_open?'بستن ثبت‌نام این کلاس':'باز کردن ثبت‌نام این کلاس',c.enrollment_open?'lock':'person',c.enrollment_open?'teal':'soft',c.id)}
  <div><div class="between"><small>${fa(end)} نفر بازی را تمام کرده‌اند</small><b class="txt">${fa(pct)}٪</b></div><div class="track"><div style="width:${pct}%"></div></div></div>
  <div class="actions">${btn('openClass','دانش‌آموزان','people','soft',c.id)}${btn('classReport','گزارش','chart','',c.id)}</div></section>`
  }).join('')}</div>`
@@ -534,16 +533,16 @@ function studentMenu(p){
 }
 function naming(c,p){
  const old=p?.full_name||c?.title||'',label=p?'نام و نام خانوادگی':'نام کلاس';
- modal(p?'ویرایش نام دانش‌آموز':c?'ویرایش نام کلاس':'ایجاد کلاس',`<div><label for="nameInput">${label}</label><input autofocus required id="nameInput" maxlength="120" autocomplete="off" value="${esc(old)}" placeholder="${p?'نام دانش‌آموز':'مثلاً هفتم الف'}"></div>`,old?'ذخیرهٔ تغییرات':'ایجاد کلاس',async()=>{
+ modal(p?'ویرایش نام دانش‌آموز':c?'ویرایش نام کلاس':'ایجاد کلاس',`<div><label for="nameInput">${label}</label><input autofocus required id="nameInput" maxlength="120" autocomplete="off" value="${esc(old)}" placeholder="${p?'نام دانش‌آموز':'مثلاً هفتم الف'}"></div>${!c&&!p?'<label class="flex"><input type="checkbox" id="openClass" checked style="width:20px;min-height:20px;height:20px;accent-color:var(--p)">نمایش نام کلاس در فرم ورود دانش‌آموزان</label>':''}`,old?'ذخیرهٔ تغییرات':'ایجاد کلاس',async()=>{
  const v=$('nameInput').value.trim();
  if(!v)fail(label+' را وارد کنید.');
  if(!p&&classes.some(x=>x.id!==c?.id&&normal(x.title)===normal(v)))fail('کلاسی با این نام وجود دارد.');
  if(p)await mutate('students',p.id,'PATCH',{full_name:v});
  else if(c)await mutate('classes',c.id,'PATCH',{title:v});
  else{
- const result=await api('classes','POST',{title:v,teacher_id:session.user.id});
+ const result=await api('classes','POST',{title:v,teacher_id:session.user.id,enrollment_open:$('openClass').checked});
  if(!result?.[0]?.id)fail('ثبت کلاس تأیید نشد. فهرست را به‌روزرسانی کنید.');
- scope=result[0].id;tab='people';reset()
+ scope='';tab='class';reset()
  }
  await saved(old?'نام جدید ذخیره شد.':'کلاس ساخته شد.')
  })
@@ -658,18 +657,17 @@ async function handle(command,id,button){
  const token=session?.access_token;clearSession();request('/auth/v1/logout?scope=local','POST',undefined,token).catch(()=>{});return
  }
  case 'refresh':await sync();return toast('اطلاعات به‌روز شد.');
- case 'tab':return go(id);
+ case 'tab':if(id==='class')scope='';return go(id);
  case 'pending':return go('grade',{status:'pending'});
  case 'roster':return go('people');
  case 'reports':return go('chart');
  case 'clear':return go(tab);
  case 'prev':case 'next':filter.page+=command==='prev'?-1:1;drawRows();$('content').scrollIntoView();return;
  case 'entry':{
- const target=entryClass===id?null:id;
- return modal('ورود بدون کد',target?'<p>همهٔ ثبت‌نام‌های تازه از لینک بازی در کلاس «'+esc(c.title)+'» قرار بگیرند؟ سوابق قبلی جابه‌جا نمی‌شوند.</p>':'<p>ثبت‌نام جدید در بازی بسته شود؟ دسترسی دانش‌آموزانی که نشست فعال دارند ادامه می‌یابد.</p>',target?'فعال کردن':'بستن ثبت‌نام',async()=>{
- const result=await api('rpc/entry_class','POST',{p_action:'set',p_class:target});
- if(result!==target)fail('تغییر تأیید نشد.');
- await saved(target?'ثبت‌نام بدون کد فعال شد.':'ثبت‌نام جدید بسته شد.')
+ const target=!c.enrollment_open;
+ return modal(target?'باز کردن ثبت‌نام':'بستن ثبت‌نام',target?'<p>«'+esc(c.title)+'» در فهرست کلاس‌های بازی نمایش داده شود؟</p>':'<p>ثبت‌نام تازه برای «'+esc(c.title)+'» بسته شود؟ دانش‌آموزانی که قبلاً وارد این کلاس شده‌اند می‌توانند با همان نشست ادامه دهند. کلاس‌های دیگر تغییری نمی‌کنند.</p>',target?'باز کردن':'بستن ثبت‌نام',async()=>{
+ await mutate('classes',id,'PATCH',{enrollment_open:target},'&enrollment_open=eq.'+c.enrollment_open);
+ await saved(target?'ثبت‌نام این کلاس باز شد.':'ثبت‌نام این کلاس بسته شد.')
  })
  }
  case 'newClass':return naming();
