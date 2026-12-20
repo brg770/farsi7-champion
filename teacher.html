@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#552fc3">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-o+fGZDxZRPNsjzlVK/Z59L8sThNhE4uZqxvOUe3xD9U='; style-src 'unsafe-inline'; font-src data:; connect-src https://pbrfreqblxwpzwihsasy.supabase.co; img-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LfsSAGpFbdSRGpZbKRvtefMOEt9EWR68Iy3EFOFxuPs='; style-src 'unsafe-inline'; font-src data:; connect-src https://pbrfreqblxwpzwihsasy.supabase.co; img-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>پنل معلم | قهرمان فارسی هفتم</title>
 <style>
 /* Copyright 2015 The Vazirmatn Project Authors (https://github.com/rastikerdar/vazirmatn)
@@ -302,7 +302,7 @@ const day=fmt({day:'numeric',month:'long',year:'numeric',weekday:'long'}),when=f
 const stamp=v=>v?when.format(new Date(v)):'—';
 const find=(list,id)=>list.find(x=>x.id===id);
 const tabs={home:'نمای کلی',class:'کلاس‌ها',people:'دانش‌آموزان',grade:'تصحیح',chart:'گزارش‌ها'};
-let session=null,classes=[],people=[],records=[],scope='',tab='home',lastSync='',busy=false,submitTask,toastTimer;
+let entryClass=null,session=null,classes=[],people=[],records=[],scope='',tab='home',lastSync='',busy=false,submitTask,toastTimer;
 let filter;
 function reset(){filter={text:'',status:'all',page:0,order:'new',student:''}}
 reset();
@@ -373,8 +373,9 @@ async function all(path){
  return items
 }
 async function sync(){
+ entryClass=await api('rpc/entry_class','POST',{p_action:'read',p_class:null});
  const c=await all('classes?select=id,title,teacher_id&teacher_id=eq.'+encodeURIComponent(session.user.id)+'&order=created_at.desc,id');
- const s=c.length?await all('students?select=id,class_id,full_name,active&order=created_at.desc,id'):[];
+ const s=c.length?await all('students?select=id,class_id,full_name,father_name,active&order=created_at.desc,id'):[];
  const a=s.length?await all('attempts?select=id,student_id,started_at,completed_at,objective_score,teacher_score&order=started_at.desc,id'):[];
  const byClass=new Map(c.filter(x=>x.teacher_id===session.user.id).map(x=>[x.id,x]));
  const students=new Map(s.filter(x=>byClass.has(x.class_id)).map(x=>[x.id,{...x,cl:byClass.get(x.class_id),history:[]}]));
@@ -408,7 +409,7 @@ const badge=t=>`<span class="pill ${({idle:'gray',playing:'blue',pending:'amber'
 const grade20=t=>t?.teacher_score==null?'—':fa(t.teacher_score/15);
 const mean=list=>list.length?fa(list.reduce((n,t)=>n+t.teacher_score,0)/list.length/15):'—';
 function user(p,sub=p.cl.title){
- return `<div class="flex user"><span class="avatar ${['','blue','teal','amber'][p.full_name.charCodeAt(0)%4]}">${esc(p.full_name.trim()[0])}</span><div class="fill"><b class="name">${esc(p.full_name)}</b><small>${esc(sub)}</small></div></div>`
+ return `<div class="flex user"><span class="avatar ${['','blue','teal','amber'][p.full_name.charCodeAt(0)%4]}">${esc(p.full_name.trim()[0])}</span><div class="fill"><b class="name">${esc(p.full_name)}</b><small>${esc(sub)}${p.father_name?" · نام پدر "+esc(p.father_name):""}</small></div></div>`
 }
 const table=(heads,rows,cls='')=>`<div class="tablewrap"><table class="${cls}"><thead><tr>${heads.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 function empty(title,desc,action='',ico='class'){
@@ -424,7 +425,7 @@ function render(){
  const main=$('content');
  if(!lastSync){main.innerHTML=`<div class="surface">${empty('دریافت اطلاعات کلاس‌ها','اگر فهرست بارگذاری نشد، دوباره تلاش کنید.',btn('refresh','به‌روزرسانی','refresh','soft'))}</div>`;return}
  if(!classes.length){
- main.innerHTML=`<section class="hero violet">${art}<div class="copy"><h2>به دفتر کلاس خوش آمدید</h2><p>برای ثبت دانش‌آموزان و ساخت کد ورود، اولین کلاس را بسازید.</p>${btn('newClass','ایجاد کلاس','plus')}</div></section>`;return
+ main.innerHTML=`<section class="hero violet">${art}<div class="copy"><h2>به دفتر کلاس خوش آمدید</h2><p>کلاس را بسازید و از بخش کلاس‌ها ثبت‌نام بدون کد را فعال کنید.</p>${btn('newClass','ایجاد کلاس','plus')}</div></section>`;return
  }
  main.innerHTML=tab==='home'?overview(list,tries,pending):tab==='class'?classView():listView();
  if(['people','grade','chart'].includes(tab))drawRows();
@@ -454,7 +455,7 @@ function chart(list){
 const review=t=>btn('review',state(t)==='pending'?'تصحیح':'پاسخ‌ها','',state(t)==='pending'?'sm soft':'sm',t.id);
 function overview(list,tries,pending){
  const title=scope?find(classes,scope).title:'خلاصهٔ کلاس‌های شما';
- const info=pending.length?fa(pending.length)+' نوبت بازی در انتظار نمره است.':!list.length?'دانش‌آموزان را ثبت کنید و به هر نفر کد ورود بدهید.':!tries.length?'دانش‌آموزان هنوز بازی را شروع نکرده‌اند.':'همهٔ بازی‌های تکمیل‌شده نمره دارند.';
+ const info=pending.length?fa(pending.length)+' نوبت بازی در انتظار نمره است.':!list.length?'از بخش کلاس‌ها وضعیت ثبت‌نام بدون کد را بررسی کنید.':!tries.length?'دانش‌آموزان هنوز بازی را شروع نکرده‌اند.':'همهٔ بازی‌های تکمیل‌شده نمره دارند.';
  const recent=tries.slice().sort((a,b)=>Date.parse(b.completed_at||b.started_at)-Date.parse(a.completed_at||a.started_at)).slice(0,5);
  return `<section class="hero violet">${art}<div class="copy">
  <div class="eyebrow">${icon('star')} فارسی پایهٔ هفتم</div>
@@ -468,9 +469,11 @@ function overview(list,tries,pending){
 }
 function classView(){
  return `<div class="between"><h2>مدیریت کلاس‌ها</h2>${btn('newClass','ایجاد کلاس','plus','primary')}</div>
+ <div class="note">ثبت‌نام بدون کد ${entryClass?'در کلاس «'+esc(find(classes,entryClass)?.title)+'» فعال است.':'بسته است.'} دانش‌آموزان با همان لینک بازی وارد می‌شوند. مشخصات را خودشان وارد می‌کنند و هویتشان تأیید نشده است. در دستگاه جدید ممکن است ردیف جداگانه‌ای ایجاد شود.</div>
  <div class="tiles">${classes.filter(c=>!scope||c.id===scope).map(c=>{
  const list=people.filter(p=>p.class_id===c.id),{end,pct}=stats(list);
  return `<section class="surface stack pad tile"><header class="flex"><div class="mark">${icon('class')}</div><div class="fill"><h3>${esc(c.title)}</h3><small>${fa(list.length)} دانش‌آموز</small></div>${more('classMenu',c.id,c.title)}</header>
+ ${btn('entry',entryClass===c.id?'بستن ثبت‌نام بدون کد':'فعال کردن ثبت‌نام بدون کد',entryClass===c.id?'lock':'person',entryClass===c.id?'teal':'soft',c.id)}
  <div><div class="between"><small>${fa(end)} نفر بازی را تمام کرده‌اند</small><b class="txt">${fa(pct)}٪</b></div><div class="track"><div style="width:${pct}%"></div></div></div>
  <div class="actions">${btn('openClass','دانش‌آموزان','people','soft',c.id)}${btn('classReport','گزارش','chart','',c.id)}</div></section>`
  }).join('')}</div>`
@@ -481,7 +484,7 @@ function listView(){
  const actions=roster?btn('add','افزودن دانش‌آموز','person','primary')+btn('bulk','ثبت گروهی','people'):one?btn('reports','همهٔ دانش‌آموزان','people','soft'):'';
  return `${tab==='chart'&&!one?metrics(members(),games()):''}<section class="surface">
  <div class="between blockHead mobilewrap"><div><h2>${one?'کارنامهٔ '+esc(one.full_name):roster?'فهرست دانش‌آموزان':grading?'تصحیح بازی‌ها':'گزارش نوبت‌های بازی'}</h2><p class="sub">${one?'میانگین نمره‌های ثبت‌شده از ۲۰ ‌ • ‌ '+mean(one.history.filter(t=>state(t)==='done')):grading?'فقط بازی‌های تکمیل‌شده':roster?'وضعیت آخرین نوبت هر دانش‌آموز':'برای هر نوبت، یک ردیف می‌بینید. میانگین فقط نوبت‌های نمره‌دار را در بر می‌گیرد.'}</p></div><div class="actions">${actions}</div></div>
- <div class="tools"><div class="control">${icon('search')}<input type="search" id="search" aria-label="جست‌وجو" placeholder="نام دانش‌آموز یا کلاس" value="${esc(filter.text)}"></div>
+ <div class="tools"><div class="control">${icon('search')}<input type="search" id="search" aria-label="جست‌وجو" placeholder="دانش‌آموز، پدر یا کلاس" value="${esc(filter.text)}"></div>
  <select id="state" aria-label="وضعیت">${option('all','همهٔ وضعیت‌ها',filter.status)+filters.map(k=>option(k,labels[k],filter.status)).join('')}</select>
  <select id="order" aria-label="مرتب‌سازی">${[['new',roster?'جدیدترین عضو':'جدیدترین بازی'],['name','الفبایی'],['hi','بیشترین نمره'],['lo','کمترین نمره']].map(([v,n])=>option(v,n,filter.order)).join('')}</select></div>
  <div id="rows"></div></section>`
@@ -491,7 +494,7 @@ function rowsFor(onlyVisible=false,whole=false){
  let rows=[];
  for(const p of whole?people:members()){
  if(onlyVisible&&filter.student&&filter.student!==p.id)continue;
- if(onlyVisible&&!normal(p.full_name+' '+p.cl.title).includes(normal(filter.text)))continue;
+ if(onlyVisible&&!normal(p.full_name+' '+p.cl.title+' '+(p.father_name||'')).includes(normal(filter.text)))continue;
  for(const t of !p.history.length?[null]:roster?p.history.slice(0,1):p.history){
  if(grading&&!t?.completed_at)continue;
  if(onlyVisible){
@@ -518,7 +521,7 @@ function drawRows(){
  }
  const head=roster?['دانش‌آموز','حساب','آخرین نوبت','عملیات']:['دانش‌آموز','وضعیت','تستی از ۱۸۰','معلم از ۳۰۰','از ۲۰','بررسی'];
  const body=list.slice(size*filter.page,size*(filter.page+1)).map(({p,t})=>{
- if(roster)return `<tr class="detailrow"><td>${user(p)}</td><td><span class="pill ${p.active?'teal':'gray'}">${p.active?'فعال':'غیرفعال'}</span></td><td>${badge(t)}</td><td><div class="actions">${btn('history','کارنامه','','sm',p.id)}${btn('issue','کد ورود','key','sm soft',p.id,!p.active)}${more('studentMenu',p.id,p.full_name)}</div></td></tr>`;
+ if(roster)return `<tr class="detailrow"><td>${user(p)}</td><td><span class="pill ${p.active?'teal':'gray'}">${p.active?'فعال':'غیرفعال'}</span></td><td>${badge(t)}</td><td><div class="actions">${btn('history','کارنامه','','sm',p.id)}${btn('issue','بازیابی','key','sm soft',p.id,!p.active)}${more('studentMenu',p.id,p.full_name)}</div></td></tr>`;
  return `<tr class="detailrow"><td>${user(p,p.cl.title+(t?' · '+stamp(t.started_at):''))}</td><td>${badge(t)}</td><td data-label="تستی از ۱۸۰">${fa(t?.objective_score)}</td><td data-label="معلم از ۳۰۰">${fa(t?.teacher_score)}</td><td data-label="از ۲۰"><b class="txt">${grade20(t)}</b></td><td>${t?review(t):btn('studentMenu','مدیریت','','sm',p.id)}</td></tr>`
  });
  $('rows').innerHTML=table(head,body)+`<div class="between page"><small>${fa(list.length)} مورد</small>${pages>1?`<div class="actions">${btn('prev','قبلی','','sm','',!filter.page)} ${fa(filter.page+1)} از ${fa(pages)} ${btn('next','بعدی','','sm','',filter.page+1>=pages)}</div>`:''}</div>`
@@ -527,7 +530,7 @@ function classMenu(c){
  modal(c.title,`<div class="stack menu">${btn('add','افزودن دانش‌آموز','person','',c.id)}${btn('bulk','ثبت گروهی','people','',c.id)}${btn('editClass','ویرایش نام کلاس','edit','',c.id)}${btn('deleteClass','حذف کلاس','trash','danger',c.id)}</div>`)
 }
 function studentMenu(p){
- modal(p.full_name,`<div class="stack menu"><p class="sub">${esc(p.cl.title)}</p>${btn('history','کارنامه و پاسخ‌ها','grade','',p.id)}${btn('issue','صدور کد ورود','key','',p.id,!p.active)}${btn('editPerson','ویرایش نام','edit','',p.id)}${btn('toggle',p.active?'غیرفعال کردن':'فعال کردن',p.active?'lock':'check','',p.id)}${btn('deletePerson','حذف دانش‌آموز','trash','danger',p.id)}</div>`)
+ modal(p.full_name+(p.father_name?' · نام پدر '+p.father_name:''),`<div class="stack menu"><p class="sub">${esc(p.cl.title)}</p>${btn('history','کارنامه و پاسخ‌ها','grade','',p.id)}${btn('issue','صدور کد بازیابی','key','',p.id,!p.active)}${btn('editPerson','ویرایش نام','edit','',p.id)}${btn('toggle',p.active?'غیرفعال کردن':'فعال کردن',p.active?'lock':'check','',p.id)}${btn('deletePerson','حذف دانش‌آموز','trash','danger',p.id)}</div>`)
 }
 function naming(c,p){
  const old=p?.full_name||c?.title||'',label=p?'نام و نام خانوادگی':'نام کلاس';
@@ -549,7 +552,7 @@ function removeItem(c,p){
  const label=p?'دانش‌آموز':'کلاس',name=p?.full_name||c.title;
  const count=p?p.history.length:people.filter(s=>s.class_id===c.id).length;
  const desc=p?`کد ورود، پاسخ‌ها و سوابق ${fa(count)} نوبت بازی این دانش‌آموز هم حذف می‌شود.`:`همهٔ دانش‌آموزان این کلاس (${fa(count)} نفر)، کدها، پاسخ‌ها و نمرات آن‌ها هم حذف می‌شوند.`;
- modal('حذف دائمی '+label,`<div class="error"><strong>این کار برگشت‌پذیر نیست.</strong><p>${desc}</p></div><p>${p?'کلاس «'+esc(p.cl.title)+'»<br>':''}برای تأیید، نام «<b>${esc(name)}</b>» را دقیق وارد کنید.</p><input id="verify" aria-label="تأیید نام" autocomplete="off" required>`,'حذف دائمی '+label,async()=>{
+ modal('حذف دائمی '+label,`<div class="error"><strong>این کار برگشت‌پذیر نیست.</strong><p>${desc}</p></div><p>${p?'کلاس «'+esc(p.cl.title)+'» '+(p.father_name?' · نام پدر '+esc(p.father_name):'')+'<br>':''}برای تأیید، نام «<b>${esc(name)}</b>» را دقیق وارد کنید.</p><input id="verify" aria-label="تأیید نام" autocomplete="off" required>`,'حذف دائمی '+label,async()=>{
  if($('verify').value.trim()!==name.trim())fail('نام مطابقت ندارد.');
  const column=p?'full_name':'title';
  await mutate(p?'students':'classes',p?.id||c.id,'DELETE',undefined,'&'+column+'=eq.'+encodeURIComponent(name));
@@ -566,12 +569,12 @@ function toggle(p){
 async function issue(p){
  const code=await api('rpc/issue_student_code','POST',{p_student:p.id});
  if(typeof code!=='string'||!/^[a-f0-9]{32}$/i.test(code))fail('کد ورود دریافت نشد.');
- modal('کد اختصاصی ورود',`<div>${user(p)}</div><div class="note warn">این کد فقط همین‌جا نمایش داده می‌شود. آن را کپی کنید و خصوصی برای همین دانش‌آموز بفرستید.</div><input id="code" aria-label="کد ورود" dir="ltr" readonly value="${esc(code)}">${btn('copy','کپی کد','copy','primary')}`);
+ modal('کد بازیابی ورود',`<div>${user(p)}</div><div class="note warn">این کد فقط همین‌جا نمایش داده می‌شود. آن را کپی کنید و خصوصی برای همین دانش‌آموز بفرستید.</div><input id="code" aria-label="کد ورود" dir="ltr" readonly value="${esc(code)}">${btn('copy','کپی کد','copy','primary')}`);
  $('code').onclick=e=>e.target.select()
 }
 function add(bulk,id){
  const title=bulk?'ثبت گروهی دانش‌آموزان':'افزودن دانش‌آموز';
- modal(title,`<div><label for="group">کلاس</label><select class="w" id="group">${choices(id||scope,false)}</select></div>
+ modal(title,`<p class="note">در ورود بدون کد، هر دانش‌آموز خودش ثبت می‌شود. افزودن دستی برای ورود با کد بازیابی است و با ثبت‌نام‌های هم‌نام ادغام نمی‌شود.</p><div><label for="group">کلاس</label><select class="w" id="group">${choices(id||scope,false)}</select></div>
  ${bulk?'<div><label for="names">هر نام را در یک خط بنویسید.</label><textarea id="names" required autofocus autocomplete="off"></textarea><p class="sub" id="countNames"></p></div><p class="note">نام‌های تکراری ثبت نمی‌شوند. بعد از ثبت، کد هر نفر را از فهرست دانش‌آموزان جداگانه بگیرید.</p>':'<div><label for="names">نام و نام خانوادگی</label><input id="names" required maxlength="120" autofocus autocomplete="off"></div>'}`,bulk?'ثبت دانش‌آموزان':'ثبت و دریافت کد',async()=>{
  const class_id=$('group').value,names=unique();
  if(!names.length)fail('نام جدیدی وارد کنید. برای دو دانش‌آموز هم‌نام، مشخصه‌ای مثل شمارهٔ کلاس اضافه کنید.');
@@ -603,7 +606,7 @@ async function answers(t){
  <p dir="auto">${esc(x.answer)}</p>${q&&!right?`<div class="sample">${choice?'پاسخ درست':'پاسخ نمونه'} ‌‌ • ‌‌ ${esc(q[1])}</div>`:''}</article>`
  }).join('');
  const body=scores+(list.length?`<div class="between"><label for="kind">پاسخ‌ها</label><select id="kind"><option value="all">همهٔ پاسخ‌ها</option><option value="text">فقط تشریحی</option><option value="wrong">تستی نادرست</option><option value="right">تستی درست</option></select></div><div class="answers stack">${items}<p class="muted" id="noAnswers" hidden>پاسخی با این وضعیت وجود ندارد.</p></div>`:'<p>هنوز پاسخی ثبت نشده است.</p>');
- modal(t.person.full_name+' · '+t.person.cl.title,body,t.completed_at?'ثبت نمره':'',async()=>{
+ modal(t.person.full_name+(t.person.father_name?' · نام پدر '+t.person.father_name:'')+' · '+t.person.cl.title,body,t.completed_at?'ثبت نمره':'',async()=>{
  const raw=digits($('grade').value.trim());
  if(!/^\d{1,3}$/.test(raw)||+raw>300)fail('نمرهٔ کل باید عدد صحیحی از ۰ تا ۳۰۰ باشد.');
  const guard='&completed_at=not.is.null&teacher_score='+(t.teacher_score==null?'is.null':'eq.'+t.teacher_score);
@@ -631,7 +634,7 @@ function exportMenu(){
  ${scope?option('all','همهٔ کلاس‌ها · همهٔ نوبت‌ها ('+fa(allRows.length)+' ردیف)',''):''}
  </select></div><div><label for="format">نوع فایل</label><select id="format" class="w"><option value="xlsx">اکسل (XLSX)</option><option value="csv">CSV</option></select></div><p class="note warn">گزارش حاوی نام و نمره است. آن را در گروه کلاس منتشر نکنید.</p>`,'دریافت فایل',()=>{
  const choice=$('range').value,rows=choice==='visible'?data:choice==='all'?allRows:selectedRows;
- const matrix=[['کلاس','دانش‌آموز','وضعیت بازی','تستی از ۱۸۰','نمره معلم از ۳۰۰','نمره از ۲۰','شروع (تهران)','پایان (تهران)','وضعیت حساب'],...rows.map(({p,t})=>[p.cl.title,p.full_name,labels[state(t)],t?.objective_score??'',t?.teacher_score??'',t?.teacher_score==null?'':Math.round(t.teacher_score/15*100)/100,t?stamp(t.started_at):'',t?.completed_at?stamp(t.completed_at):'',p.active?'فعال':'غیرفعال'])];
+ const matrix=[['کلاس','دانش‌آموز','نام پدر','وضعیت بازی','تستی از ۱۸۰','نمره معلم از ۳۰۰','نمره از ۲۰','شروع (تهران)','پایان (تهران)','وضعیت حساب'],...rows.map(({p,t})=>[p.cl.title,p.full_name,p.father_name??"",labels[state(t)],t?.objective_score??'',t?.teacher_score??'',t?.teacher_score==null?'':Math.round(t.teacher_score/15*100)/100,t?stamp(t.started_at):'',t?.completed_at?stamp(t.completed_at):'',p.active?'فعال':'غیرفعال'])];
  if($('format').value==='csv')csv(matrix);else xlsx(matrix);
  closeBox();toast('گزارش آماده شد.')
  })
@@ -640,7 +643,7 @@ function csv(rows){
  const text=rows.map(row=>row.map(v=>'"'+String(v).replace(/^[\s\u200b-\u200f\ufeff]*[=+@\-＝＋＠－]|^[\t\r\n]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');
  const link=document.createElement('a');link.download='farsi7-results.csv';link.href=URL.createObjectURL(new Blob(['\ufeff',text],{type:'text/csv;charset=utf-8'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
 }
-function xlsx(rows){const enc=new TextEncoder(),xml=s=>String(s??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');let sheet='<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="9" width="28" customWidth="1"/></cols><sheetData>'+rows.map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>{let ref=String.fromCharCode(65+j)+(i+1);return typeof v==='number'?'<c r="'+ref+'"><v>'+v+'</v></c>':'<c r="'+ref+'" t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>'}).join('')+'</row>').join('')+'</sheetData><autoFilter ref="A1:I'+rows.length+'"/></worksheet>';const files={'[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>','_rels/.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>','xl/workbook.xml':'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="نتایج کلاس" sheetId="1" r:id="rId1"/></sheets></workbook>','xl/_rels/workbook.xml.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>','xl/worksheets/sheet1.xml':sheet};
+function xlsx(rows){const enc=new TextEncoder(),xml=s=>String(s??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');let sheet='<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="10" width="28" customWidth="1"/></cols><sheetData>'+rows.map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>{let ref=String.fromCharCode(65+j)+(i+1);return typeof v==='number'?'<c r="'+ref+'"><v>'+v+'</v></c>':'<c r="'+ref+'" t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>'}).join('')+'</row>').join('')+'</sheetData><autoFilter ref="A1:J'+rows.length+'"/></worksheet>';const files={'[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>','_rels/.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>','xl/workbook.xml':'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="نتایج کلاس" sheetId="1" r:id="rId1"/></sheets></workbook>','xl/_rels/workbook.xml.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>','xl/worksheets/sheet1.xml':sheet};
 let parts=[],central=[],offset=0,size=0;
 function crc(b){let c=0xffffffff;for(let x of b){c^=x;for(let k=0;k<8;k++)c=(c>>>1)^((c&1)?0xedb88320:0)}return(c^0xffffffff)>>>0}
 function hdr(n){let b=new Uint8Array(n),v=new DataView(b.buffer);return{b,u16:(o,x)=>v.setUint16(o,x,true),u32:(o,x)=>v.setUint32(o,x,true)}}
@@ -661,6 +664,14 @@ async function handle(command,id,button){
  case 'reports':return go('chart');
  case 'clear':return go(tab);
  case 'prev':case 'next':filter.page+=command==='prev'?-1:1;drawRows();$('content').scrollIntoView();return;
+ case 'entry':{
+ const target=entryClass===id?null:id;
+ return modal('ورود بدون کد',target?'<p>همهٔ ثبت‌نام‌های تازه از لینک بازی در کلاس «'+esc(c.title)+'» قرار بگیرند؟ سوابق قبلی جابه‌جا نمی‌شوند.</p>':'<p>ثبت‌نام جدید در بازی بسته شود؟ دسترسی دانش‌آموزانی که نشست فعال دارند ادامه می‌یابد.</p>',target?'فعال کردن':'بستن ثبت‌نام',async()=>{
+ const result=await api('rpc/entry_class','POST',{p_action:'set',p_class:target});
+ if(result!==target)fail('تغییر تأیید نشد.');
+ await saved(target?'ثبت‌نام بدون کد فعال شد.':'ثبت‌نام جدید بسته شد.')
+ })
+ }
  case 'newClass':return naming();
  case 'openClass':case 'classReport':scope=id;return go(command==='openClass'?'people':'chart');
  case 'classMenu':return classMenu(c);
@@ -673,7 +684,7 @@ async function handle(command,id,button){
  case 'add':case 'bulk':return add(command==='bulk',id);
  case 'history':closeBox();return go('chart',{student:p.id});
  case 'issue':if(!p.active)return;
- return modal('صدور کد ورود',`${user(p)}<p class="note warn">با صدور کد تازه، کد قبلی این دانش‌آموز از اعتبار می‌افتد. کد تازه را فقط برای خودش بفرستید.</p>`,'صدور کد',()=>issue(p));
+ return modal('صدور کد بازیابی',`${user(p)}<p class="note warn">با صدور کد تازه، کد قبلی این دانش‌آموز از اعتبار می‌افتد. کد تازه را فقط برای خودش بفرستید.</p>`,'صدور کد',()=>issue(p));
  case 'copy':{
  const field=$('code');
  try{await navigator.clipboard.writeText(field.value)}catch{
